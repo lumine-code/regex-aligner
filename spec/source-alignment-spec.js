@@ -47,6 +47,49 @@ describe("Source alignment", () => {
   });
   afterEach(() => editor.destroy());
 
+  it("aligns blocks in document order and restores selections in their original order", async () => {
+    editor.setText("a,b\nlong,c\n\nc,d\nxxxx,e\n");
+    editor.setSelectedBufferRanges([
+      [
+        [3, 0],
+        [5, 0],
+      ],
+      [
+        [0, 0],
+        [2, 0],
+      ],
+    ]);
+    const selected = editor.getSelectedBufferRanges();
+    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
+
+    await align(editor, /,/g);
+
+    expect(editor.getText()).toBe("a    , b\nlong , c\n\nc    , d\nxxxx , e\n");
+    expect(readSelections.calls.count()).toBe(1);
+    expect(editor.getSelectedBufferRanges()).toEqual(selected);
+  });
+
+  it("cancels a large cursor alignment after an individual cursor moves", async () => {
+    const original = "word\n".repeat(130);
+    editor.setText(original);
+    editor.setSelectedBufferRanges(
+      Array.from({ length: 130 }, (_, row) => {
+        const cursor = [row, row === 0 ? 2 : 0];
+        return [cursor, cursor];
+      }),
+    );
+    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
+    const apply = spyOn(editor.getBuffer(), "applyTextEdits").and.callThrough();
+    const pending = main.simple({ target: editor.element });
+    editor.getLastCursor().setBufferPosition([129, 1]);
+
+    await pending;
+
+    expect(apply).toHaveBeenCalled();
+    expect(editor.getText()).toBe(original);
+    expect(readSelections.calls.count()).toBeLessThanOrEqual(1);
+  });
+
   it("aligns through intermediate tracker revisions and preserves one undo step", async () => {
     const original = "a,b\nlong,c\n";
     editor.setText(original);
