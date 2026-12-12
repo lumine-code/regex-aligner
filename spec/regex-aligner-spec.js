@@ -40,6 +40,8 @@ describe("regex-aligner", () => {
       lumine.commands.dispatch(editorElement, "regex-aligner:toggle");
       expect(getDialog().isVisible()).toBe(true);
       expect(getDialog().miniEditor.getGrammar().scopeName).toBe("text.plain");
+      expect(getDialog().miniEditor.getText()).toBe("");
+      expect(getDialog().miniEditor.getPlaceholderText()).toBe("Examples: =, [,=], \\s+");
 
       lumine.commands.dispatch(editorElement, "regex-aligner:toggle");
       expect(getDialog().isVisible()).toBe(false);
