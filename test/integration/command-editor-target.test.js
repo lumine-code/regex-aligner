@@ -1,17 +1,14 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Regex Aligner command editor targets", () => {
   let first, second, firstPane, main;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     for (const operation of ["openExternal", "openPath", "showItemInFolder", "openApplication"]) {
-      if (!jasmine.isSpy(lumine.shell[operation])) {
-        spyOn(lumine.shell, operation).and.returnValue(Promise.resolve(""));
-      }
+      t.mock.method(lumine.shell, operation, async () => "");
     }
-    if (!jasmine.isSpy(lumine.application.openWindow)) {
-      spyOn(lumine.application, "openWindow").and.returnValue(Promise.resolve());
-    }
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    t.mock.method(lumine.application, "openWindow", async () => {});
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     await lumine.packages.activatePackage("language-text");
     first = await lumine.workspace.open();
     firstPane = lumine.workspace.paneForItem(first);
@@ -24,7 +21,7 @@ describe("Regex Aligner command editor targets", () => {
       editor.addCursorAtBufferPosition([1, 4]);
     }
     firstPane.activate();
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
     main = (await lumine.packages.activatePackage("regex-aligner")).mainModule;
   });
 
@@ -40,9 +37,12 @@ describe("Regex Aligner command editor targets", () => {
   it("aligns the split editor that dispatched Simple instead of the active editor", () => {
     lumine.commands.dispatch(second.element, "regex-aligner:simple");
 
-    expect(second.getText()).toBe("a   = 3\nbbb = 4\n");
-    expect(first.getText()).toBe("x = 1\nyyy = 2\n");
-    expect(second.getCursors().map((cursor) => cursor.getBufferColumn())).toEqual([4, 4]);
+    assert.equal(second.getText(), "a   = 3\nbbb = 4\n");
+    assert.equal(first.getText(), "x = 1\nyyy = 2\n");
+    assert.deepEqual(
+      second.getCursors().map((cursor) => cursor.getBufferColumn()),
+      [4, 4],
+    );
   });
 
   it("captures the split editor that opens the regex dialog", async () => {
@@ -56,39 +56,41 @@ describe("Regex Aligner command editor targets", () => {
     lumine.commands.dispatch(main.dialog.miniEditor.element, "core:confirm");
     await conditionPromise(() => !main.dialog.isVisible());
 
-    expect(second.getText()).toBe("a   , bb\nddd , e\n");
-    expect(first.getText()).toBe("x = 1\nyyy = 2\n");
-    expect(main.dialog.isVisible()).toBe(false);
+    assert.equal(second.getText(), "a   , bb\nddd , e\n");
+    assert.equal(first.getText(), "x = 1\nyyy = 2\n");
+    assert.equal(main.dialog.isVisible(), false);
   });
 
   it("does not redirect a workspace command to the active editor", () => {
-    expect(lumine.commands.canDispatch(lumine.workspace.getElement(), "regex-aligner:simple")).toBe(
+    assert.equal(
+      lumine.commands.canDispatch(lumine.workspace.getElement(), "regex-aligner:simple"),
       false,
     );
     lumine.commands.dispatch(lumine.views.getView(lumine.workspace), "regex-aligner:simple");
 
-    expect(first.getText()).toBe("x = 1\nyyy = 2\n");
-    expect(second.getText()).toBe("a = 3\nbbb = 4\n");
+    assert.equal(first.getText(), "x = 1\nyyy = 2\n");
+    assert.equal(second.getText(), "a = 3\nbbb = 4\n");
   });
   it("leaves readonly editors outside the command and shortcut scope", () => {
     const target = first.getElement();
-    expect(
-      lumine.keymaps.findKeyBindings({ target, command: "regex-aligner:toggle" }).length,
-    ).toBeGreaterThan(0);
+    assert.ok(
+      lumine.keymaps.findKeyBindings({ target, command: "regex-aligner:toggle" }).length > 0,
+    );
     target.setAttribute("readonly", "");
-    expect(lumine.commands.canDispatch(target, "regex-aligner:toggle")).toBe(false);
-    expect(lumine.keymaps.findKeyBindings({ target, command: "regex-aligner:toggle" }).length).toBe(
+    assert.equal(lumine.commands.canDispatch(target, "regex-aligner:toggle"), false);
+    assert.equal(
+      lumine.keymaps.findKeyBindings({ target, command: "regex-aligner:toggle" }).length,
       0,
     );
   });
   it("closes its own focused dialog through the same toggle and shortcut", () => {
     lumine.commands.dispatch(second.element, "regex-aligner:toggle");
     const target = main.dialog.miniEditor.element;
-    expect(lumine.commands.canDispatch(target, "regex-aligner:toggle")).toBe(true);
-    expect(
-      lumine.keymaps.findKeyBindings({ target, command: "regex-aligner:toggle" }).length,
-    ).toBeGreaterThan(0);
+    assert.equal(lumine.commands.canDispatch(target, "regex-aligner:toggle"), true);
+    assert.ok(
+      lumine.keymaps.findKeyBindings({ target, command: "regex-aligner:toggle" }).length > 0,
+    );
     lumine.commands.dispatch(target, "regex-aligner:toggle");
-    expect(main.dialog.isVisible()).toBe(false);
+    assert.equal(main.dialog.isVisible(), false);
   });
 });

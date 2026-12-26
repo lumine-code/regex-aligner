@@ -1,10 +1,11 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("regex-aligner", () => {
   let workspaceElement, editor, editorElement, mainModule;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     workspaceElement = lumine.views.getView(lumine.workspace);
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     editor = await lumine.workspace.open();
     editorElement = lumine.views.getView(editor);
     await lumine.packages.activatePackage("language-text");
@@ -24,9 +25,9 @@ describe("regex-aligner", () => {
 
       lumine.commands.dispatch(editorElement, "regex-aligner:simple");
 
-      expect(editor.getText()).toBe("a   = 1\nbbb = 2\ncc  = 3\n");
+      assert.equal(editor.getText(), "a   = 1\nbbb = 2\ncc  = 3\n");
       for (const cursor of editor.getCursors()) {
-        expect(cursor.getBufferColumn()).toBe(4);
+        assert.equal(cursor.getBufferColumn(), 4);
       }
     });
   });
@@ -38,13 +39,13 @@ describe("regex-aligner", () => {
 
     it("shows and hides the regex dialog", async () => {
       lumine.commands.dispatch(editorElement, "regex-aligner:toggle");
-      expect(getDialog().isVisible()).toBe(true);
-      expect(getDialog().miniEditor.getGrammar().scopeName).toBe("text.plain");
-      expect(getDialog().miniEditor.getText()).toBe("");
-      expect(getDialog().miniEditor.getPlaceholderText()).toBe("Examples: =, [,=], \\s+");
+      assert.equal(getDialog().isVisible(), true);
+      assert.equal(getDialog().miniEditor.getGrammar().scopeName, "text.plain");
+      assert.equal(getDialog().miniEditor.getText(), "");
+      assert.equal(getDialog().miniEditor.getPlaceholderText(), "Examples: =, [,=], \\s+");
 
       lumine.commands.dispatch(editorElement, "regex-aligner:toggle");
-      expect(getDialog().isVisible()).toBe(false);
+      assert.equal(getDialog().isVisible(), false);
     });
 
     it("tabularizes the selection at the regex separator", async () => {
@@ -59,8 +60,8 @@ describe("regex-aligner", () => {
       dialog.miniEditor.setText(",");
       await dialog.confirm();
 
-      expect(editor.getText()).toBe("a   , bb , c\nddd , e  , ff\n");
-      expect(dialog.isVisible()).toBe(false);
+      assert.equal(editor.getText(), "a   , bb , c\nddd , e  , ff\n");
+      assert.equal(dialog.isVisible(), false);
     });
 
     it("keeps the dialog open and reports invalid regular expressions", async () => {
@@ -75,33 +76,33 @@ describe("regex-aligner", () => {
       dialog.miniEditor.setText("([");
       await dialog.confirm();
 
-      expect(dialog.isVisible()).toBe(true);
-      expect(dialog.inputDialog.getStatus().type).toBe("error");
-      expect(dialog.inputDialog.getStatus().message).toContain("regular expression");
+      assert.equal(dialog.isVisible(), true);
+      assert.equal(dialog.inputDialog.getStatus().type, "error");
+      assert.ok(dialog.inputDialog.getStatus().message.includes("regular expression"));
     });
 
-    it("preserves an oversized draft across reopen without reading or aligning it", async () => {
+    it("preserves an oversized draft across reopen without reading or aligning it", async (t) => {
       lumine.commands.dispatch(editorElement, "regex-aligner:toggle");
       const dialog = getDialog();
       dialog.miniEditor.setText("x".repeat(65537));
-      const oversizedRead = jasmine.createSpy("oversized read");
+      const oversizedRead = t.mock.fn();
       const read = dialog.miniEditor.getText.bind(dialog.miniEditor);
-      spyOn(dialog.miniEditor, "getText").and.callFake(() => {
+      t.mock.method(dialog.miniEditor, "getText", () => {
         if (dialog.miniEditor.getBuffer().getLength() > 65536) {
           oversizedRead();
           throw new Error("Oversized input read");
         }
         return read();
       });
-      const align = spyOn(dialog, "tabularize");
+      const align = t.mock.method(dialog, "tabularize", () => {});
       await dialog.confirm();
       dialog.hide();
       dialog.showForEditor(editor);
-      expect(oversizedRead).not.toHaveBeenCalled();
-      expect(align).not.toHaveBeenCalled();
-      expect(dialog.inputDialog.getQueryStatus().available).toBe(false);
-      expect(dialog.miniEditor.getBuffer().getLength()).toBe(65537);
-      expect(dialog.isVisible()).toBe(true);
+      assert.equal(oversizedRead.mock.callCount(), 0);
+      assert.equal(align.mock.callCount(), 0);
+      assert.equal(dialog.inputDialog.getQueryStatus().available, false);
+      assert.equal(dialog.miniEditor.getBuffer().getLength(), 65537);
+      assert.equal(dialog.isVisible(), true);
     });
 
     it("does not duplicate separator capture groups", async () => {
@@ -116,7 +117,7 @@ describe("regex-aligner", () => {
       dialog.miniEditor.setText("(,)");
       await dialog.confirm();
 
-      expect(editor.getText()).toBe("a   , bb , c\nddd , e  , ff\n");
+      assert.equal(editor.getText(), "a   , bb , c\nddd , e  , ff\n");
     });
 
     it("keeps empty columns and their separators", async () => {
@@ -131,7 +132,7 @@ describe("regex-aligner", () => {
       dialog.miniEditor.setText(",");
       await dialog.confirm();
 
-      expect(editor.getText()).toBe(" , a ,  , b\n , c ,  , d\n");
+      assert.equal(editor.getText(), " , a ,  , b\n , c ,  , d\n");
     });
 
     it("does not add columns to lines with fewer separators", async () => {
@@ -146,7 +147,7 @@ describe("regex-aligner", () => {
       dialog.miniEditor.setText("(,)|(=)");
       await dialog.confirm();
 
-      expect(editor.getText()).toBe("a , b , c\nd , e\n");
+      assert.equal(editor.getText(), "a , b , c\nd , e\n");
     });
 
     it("aligns zero-width separators without losing the adjacent text", async () => {
@@ -161,8 +162,8 @@ describe("regex-aligner", () => {
       dialog.miniEditor.setText("^|(?=,)|$");
       await dialog.confirm();
 
-      expect(editor.getText()).toBe("a   ,bb\nddd ,e\n");
-      expect(dialog.isVisible()).toBe(false);
+      assert.equal(editor.getText(), "a   ,bb\nddd ,e\n");
+      assert.equal(dialog.isVisible(), false);
     });
   });
 });

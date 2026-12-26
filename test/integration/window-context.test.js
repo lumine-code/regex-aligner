@@ -1,7 +1,8 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("alignment dialogs in editor windows", () => {
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("regex-aligner");
   });
   afterEach(async () => {
@@ -19,14 +20,14 @@ describe("alignment dialogs in editor windows", () => {
     const main = lumine.packages.getActivePackage("regex-aligner").mainModule;
     const local = main.dialogs.get(workspace.getMainWindow()).dialog;
     const remote = main.dialogs.get(extra).dialog;
-    expect(local.isVisible()).toBe(true);
-    expect(remote.element.ownerDocument).toBe(extra.getDocument());
+    assert.equal(local.isVisible(), true);
+    assert.equal(remote.element.ownerDocument, extra.getDocument());
     local.miniEditor.setText("local");
     remote.miniEditor.setText("remote");
-    expect(local.editor).toBe(first);
-    expect(remote.editor).toBe(second);
-    expect(local.miniEditor.getText()).toBe("local");
+    assert.equal(local.editor, first);
+    assert.equal(remote.editor, second);
+    assert.equal(local.miniEditor.getText(), "local");
     await workspace.attachWindow(extra);
-    expect(main.dialogs.has(extra)).toBe(false);
+    assert.equal(main.dialogs.has(extra), false);
   });
 });

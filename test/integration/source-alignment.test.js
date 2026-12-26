@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { TextBuffer } = require("lumine");
 const fs = require("node:fs");
 
@@ -38,16 +40,15 @@ function reference(text, regex) {
 describe("Source alignment", () => {
   let main, editor, align, WidthStore, RegexWorker;
   beforeEach(async () => {
-    jasmine.useRealClock();
     main = (await lumine.packages.activatePackage("regex-aligner")).mainModule;
-    ({ align } = require("../lib/source-alignment"));
-    WidthStore = require("../lib/width-store");
-    RegexWorker = require("../lib/regex-worker-client");
+    ({ align } = require("../../lib/source-alignment"));
+    WidthStore = require("../../lib/width-store");
+    RegexWorker = require("../../lib/regex-worker-client");
     editor = await lumine.workspace.open();
   });
   afterEach(() => editor.destroy());
 
-  it("aligns blocks in document order and restores selections in their original order", async () => {
+  it("aligns blocks in document order and restores selections in their original order", async (t) => {
     editor.setText("a,b\nlong,c\n\nc,d\nxxxx,e\n");
     editor.setSelectedBufferRanges([
       [
@@ -60,16 +61,16 @@ describe("Source alignment", () => {
       ],
     ]);
     const selected = editor.getSelectedBufferRanges();
-    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
+    const readSelections = t.mock.method(editor, "getSelectedBufferRanges");
 
     await align(editor, /,/g);
 
-    expect(editor.getText()).toBe("a    , b\nlong , c\n\nc    , d\nxxxx , e\n");
-    expect(readSelections.calls.count()).toBe(1);
-    expect(editor.getSelectedBufferRanges()).toEqual(selected);
+    assert.equal(editor.getText(), "a    , b\nlong , c\n\nc    , d\nxxxx , e\n");
+    assert.equal(readSelections.mock.callCount(), 1);
+    assert.deepEqual(editor.getSelectedBufferRanges(), selected);
   });
 
-  it("cancels a large cursor alignment after an individual cursor moves", async () => {
+  it("cancels a large cursor alignment after an individual cursor moves", async (t) => {
     const original = "word\n".repeat(130);
     editor.setText(original);
     editor.setSelectedBufferRanges(
@@ -78,16 +79,16 @@ describe("Source alignment", () => {
         return [cursor, cursor];
       }),
     );
-    const readSelections = spyOn(editor, "getSelectedBufferRanges").and.callThrough();
-    const apply = spyOn(editor.getBuffer(), "applyTextEdits").and.callThrough();
+    const readSelections = t.mock.method(editor, "getSelectedBufferRanges");
+    const apply = t.mock.method(editor.getBuffer(), "applyTextEdits");
     const pending = main.simple({ target: editor.element });
     editor.getLastCursor().setBufferPosition([129, 1]);
 
     await pending;
 
-    expect(apply).toHaveBeenCalled();
-    expect(editor.getText()).toBe(original);
-    expect(readSelections.calls.count()).toBeLessThanOrEqual(1);
+    assert.ok(apply.mock.callCount() > 0);
+    assert.equal(editor.getText(), original);
+    assert.ok(readSelections.mock.callCount() <= 1);
   });
 
   it("aligns through intermediate tracker revisions and preserves one undo step", async () => {
@@ -106,13 +107,13 @@ describe("Source alignment", () => {
     const selection = editor.getSelectedBufferRange();
     buffer.clearUndoStack();
     await align(editor, /,/g);
-    expect(editor.getText()).toBe("a    , b\nlong , c\n");
-    expect(calls).toBeGreaterThan(1);
-    expect(editor.getSelectedBufferRange()).toEqual(selection);
+    assert.equal(editor.getText(), "a    , b\nlong , c\n");
+    assert.ok(calls > 1);
+    assert.deepEqual(editor.getSelectedBufferRange(), selection);
     editor.undo();
-    expect(editor.getText()).toBe(original);
-    expect(editor.getSelectedBufferRange()).toEqual(selection);
-    expect(buffer.undo()).toBe(false);
+    assert.equal(editor.getText(), original);
+    assert.deepEqual(editor.getSelectedBufferRange(), selection);
+    assert.equal(buffer.undo(), false);
   });
 
   it("preserves later observer edits when restoring an aligned selection", async () => {
@@ -133,8 +134,8 @@ describe("Source alignment", () => {
     });
     try {
       await align(editor, /,/g);
-      expect(editor.getText()).toBe("new\na    , b\nlong , c\n");
-      expect(editor.getSelectedBufferRange()).toEqual([
+      assert.equal(editor.getText(), "new\na    , b\nlong , c\n");
+      assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
         [0, 0],
         [3, 0],
       ]);
@@ -163,44 +164,50 @@ describe("Source alignment", () => {
       });
       try {
         await main.simple({ target: editor.element });
-        expect(calls).toBe(rows);
-        expect(editor.getCursorBufferPosition()).toEqual([0, 0]);
+        assert.equal(calls, rows);
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 0]);
       } finally {
         subscription.dispose();
       }
     });
   }
 
-  it("matches native per-line separator, trim, capture and zero-width semantics", async () => {
-    const values = [
-      "a,bb,c\nddd,e,ff\n",
-      ",a,,b\n,c,,d\n",
-      " a = b\n  longer= tail \n",
-      "😀, b\n c,😀😀\n",
-      "a,b\naa,b\n",
-      "\u2000a ,\u202fb\nccc, d  \n",
-    ];
-    const patterns = [/,/g, /(,)/g, /([,=])/g, /^|(?=,)|$/g, /(?<=a)(,)(?=b)/g, /\s+/g];
-    for (const text of values)
-      for (const regex of patterns) {
-        editor.setText(text);
-        editor.selectAll();
-        await align(editor, regex);
-        expect(editor.getText())
-          .withContext(JSON.stringify([text, String(regex)]))
-          .toBe(reference(text, regex));
-      }
-  }, 30000);
+  it(
+    "matches native per-line separator, trim, capture and zero-width semantics",
+    { timeout: 30000 },
+    async () => {
+      const values = [
+        "a,bb,c\nddd,e,ff\n",
+        ",a,,b\n,c,,d\n",
+        " a = b\n  longer= tail \n",
+        "😀, b\n c,😀😀\n",
+        "a,b\naa,b\n",
+        "\u2000a ,\u202fb\nccc, d  \n",
+      ];
+      const patterns = [/,/g, /(,)/g, /([,=])/g, /^|(?=,)|$/g, /(?<=a)(,)(?=b)/g, /\s+/g];
+      for (const text of values)
+        for (const regex of patterns) {
+          editor.setText(text);
+          editor.selectAll();
+          await align(editor, regex);
+          assert.equal(
+            editor.getText(),
+            reference(text, regex),
+            JSON.stringify([text, String(regex)]),
+          );
+        }
+    },
+  );
 
   it("preserves CRLF and native lookaround context on the CR code unit", async () => {
     editor.setText("a,b\r\nlong,c\r\n");
     editor.selectAll();
     await align(editor, /,/g);
-    expect(editor.getText()).toBe("a    , b\r\nlong , c\r\n");
+    assert.equal(editor.getText(), "a    , b\r\nlong , c\r\n");
     editor.setText("a,b\r\nlong,c\r\n");
     editor.selectAll();
     await align(editor, /(?=\r$)/g);
-    expect(editor.getText()).toBe("a,b\r\nlong,c\r\n");
+    assert.equal(editor.getText(), "a,b\r\nlong,c\r\n");
   });
 
   it("spills width pages without losing columns and removes its temporary file", async () => {
@@ -209,76 +216,82 @@ describe("Source alignment", () => {
     try {
       for (let index = 0; index < 100; index++) await widths.update(index, index + 1);
       file = widths.filePath;
-      expect(fs.existsSync(file)).toBe(true);
+      assert.equal(fs.existsSync(file), true);
       for (let index = 99; index >= 0; index--) {
         await widths.update(index, index * 2);
-        expect(await widths.get(index)).toBe(Math.max(index + 1, index * 2));
-        expect(widths.pages.size).toBeLessThanOrEqual(2);
+        assert.equal(await widths.get(index), Math.max(index + 1, index * 2));
+        assert.ok(widths.pages.size <= 2);
       }
       for (let index = 0; index < 100; index++)
-        expect(await widths.get(index)).toBe(Math.max(index + 1, index * 2));
+        assert.equal(await widths.get(index), Math.max(index + 1, index * 2));
     } finally {
       await widths.dispose();
     }
-    expect(fs.existsSync(file)).toBe(false);
+    assert.equal(fs.existsSync(file), false);
   });
 
-  it("aligns a cell and generated padding beyond the native string limit with exact markers and undo", async () => {
-    let body = TextBuffer.createTextSnapshot("x".repeat(65536));
-    for (let i = 0; i < 13; i++) body = body.replace(body.length, body.length, body);
-    const source = body.replace(body.length, body.length, ",z\nb,q\n");
-    const buffer = editor.getBuffer();
-    buffer.setTextInRange(buffer.getRange(), source);
-    editor.selectAll();
-    buffer.clearUndoStack();
-    const marker = buffer.markRange(
-      [
-        [1, 2],
-        [1, 3],
-      ],
-      { invalidate: "never" },
-    );
-    const exclusive = buffer.markRange(
-      [
-        [1, 2],
-        [1, 3],
-      ],
-      { invalidate: "never", exclusive: true },
-    );
-    const getText = spyOn(editor.getLastSelection(), "getText").and.throwError(
-      "Do not flatten selections",
-    );
-    const result = align(editor, /(,)/g);
-    getText.and.callThrough();
-    await result;
-    expect(buffer.lineLengthForRow(0)).toBe(body.length + 4);
-    expect(buffer.lineLengthForRow(1)).toBe(body.length + 4);
-    expect(marker.getRange().serialize()).toEqual([
-      [1, body.length + 2],
-      [1, body.length + 4],
-    ]);
-    expect(exclusive.getRange().serialize()).toEqual([
-      [1, body.length + 3],
-      [1, body.length + 4],
-    ]);
-    expect(buffer.undo()).toBe(true);
-    expect(buffer.getTextSnapshot().equals(source)).toBe(true);
-  }, 30000);
+  it(
+    "aligns a cell and generated padding beyond the native string limit with exact markers and undo",
+    { timeout: 30000 },
+    async (t) => {
+      let body = TextBuffer.createTextSnapshot("x".repeat(65536));
+      for (let i = 0; i < 13; i++) body = body.replace(body.length, body.length, body);
+      const source = body.replace(body.length, body.length, ",z\nb,q\n");
+      const buffer = editor.getBuffer();
+      buffer.setTextInRange(buffer.getRange(), source);
+      editor.selectAll();
+      buffer.clearUndoStack();
+      const marker = buffer.markRange(
+        [
+          [1, 2],
+          [1, 3],
+        ],
+        { invalidate: "never" },
+      );
+      const exclusive = buffer.markRange(
+        [
+          [1, 2],
+          [1, 3],
+        ],
+        { invalidate: "never", exclusive: true },
+      );
+      const getText = t.mock.method(editor.getLastSelection(), "getText", () => {
+        throw new Error("Do not flatten selections");
+      });
+      const result = align(editor, /(,)/g);
+      getText.mock.restore();
+      await result;
+      assert.equal(buffer.lineLengthForRow(0), body.length + 4);
+      assert.equal(buffer.lineLengthForRow(1), body.length + 4);
+      assert.deepEqual(marker.getRange().serialize(), [
+        [1, body.length + 2],
+        [1, body.length + 4],
+      ]);
+      assert.deepEqual(exclusive.getRange().serialize(), [
+        [1, body.length + 3],
+        [1, body.length + 4],
+      ]);
+      assert.equal(buffer.undo(), true);
+      assert.equal(buffer.getTextSnapshot().equals(source), true);
+    },
+  );
 
-  it("simple alignment inserts shared padding without reading entire lines", () => {
+  it("simple alignment inserts shared padding without reading entire lines", (t) => {
     let body = TextBuffer.createTextSnapshot("x".repeat(65536));
     for (let i = 0; i < 13; i++) body = body.replace(body.length, body.length, body);
     const buffer = editor.getBuffer();
     buffer.setTextInRange(buffer.getRange(), body.replace(body.length, body.length, "\nbx\n"));
     editor.setCursorBufferPosition([0, body.length]);
     editor.addCursorAtBufferPosition([1, 1]);
-    spyOn(editor, "lineTextForBufferRow").and.throwError("Do not flatten lines");
+    t.mock.method(editor, "lineTextForBufferRow", () => {
+      throw new Error("Do not flatten lines");
+    });
     main.simple({ target: editor.element });
-    expect(buffer.lineLengthForRow(1)).toBe(body.length + 1);
-    expect(editor.getCursors().map((cursor) => cursor.getBufferColumn())).toEqual([
-      body.length,
-      body.length,
-    ]);
+    assert.equal(buffer.lineLengthForRow(1), body.length + 1);
+    assert.deepEqual(
+      editor.getCursors().map((cursor) => cursor.getBufferColumn()),
+      [body.length, body.length],
+    );
   });
 
   it("rejects an oversized general-regex line before mutation and cancels obsolete preparation", async () => {
@@ -287,14 +300,12 @@ describe("Source alignment", () => {
     const buffer = editor.getBuffer();
     buffer.setTextInRange(buffer.getRange(), body);
     editor.selectAll();
-    await expectAsync(align(editor, /x+/g)).toBeRejectedWith(
-      jasmine.objectContaining({ code: "ERR_ALIGN_NATIVE_LINE_LIMIT" }),
-    );
-    expect(buffer.getTextSnapshot().equals(body)).toBe(true);
+    await assert.rejects(align(editor, /x+/g), { code: "ERR_ALIGN_NATIVE_LINE_LIMIT" });
+    assert.equal(buffer.getTextSnapshot().equals(body), true);
     const aligning = align(editor, /,/g);
     editor.setCursorBufferPosition([0, 12]);
-    await expectAsync(aligning).toBeRejectedWith(jasmine.objectContaining({ name: "AbortError" }));
-    expect(buffer.getTextSnapshot().equals(body)).toBe(true);
+    await assert.rejects(aligning, { name: "AbortError" });
+    assert.equal(buffer.getTextSnapshot().equals(body), true);
   });
 
   it("terminates pending native regex work when cancelled", async () => {
@@ -307,8 +318,8 @@ describe("Source alignment", () => {
         flags: "g",
       });
       controller.abort();
-      await expectAsync(pending).toBeRejectedWith(jasmine.objectContaining({ name: "AbortError" }));
-      expect(worker.disposed).toBe(true);
+      await assert.rejects(pending, { name: "AbortError" });
+      assert.equal(worker.disposed, true);
     } finally {
       worker.dispose();
     }
@@ -322,7 +333,7 @@ describe("Source alignment", () => {
       .onDidChangeText(() => editor.setCursorBufferPosition([0, 1]));
     try {
       await align(editor, /,/g);
-      expect(editor.getSelectedBufferRange().serialize()).toEqual([
+      assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
         [0, 1],
         [0, 1],
       ]);
