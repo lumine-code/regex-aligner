@@ -17,7 +17,7 @@ describe("regex-aligner", () => {
   });
 
   describe("regex-aligner:simple", () => {
-    it("aligns multiple cursors to the rightmost one", async () => {
+    it("aligns multiple cursors to the rightmost one", () => {
       editor.setText("a = 1\nbbb = 2\ncc = 3\n");
       editor.setCursorBufferPosition([0, 2]);
       editor.addCursorAtBufferPosition([1, 4]);
@@ -37,7 +37,7 @@ describe("regex-aligner", () => {
       return mainModule.dialog;
     }
 
-    it("shows and hides the regex dialog", async () => {
+    it("shows and hides the regex dialog", () => {
       lumine.commands.dispatch(editorElement, "regex-aligner:toggle");
       assert.equal(getDialog().isVisible(), true);
       assert.equal(getDialog().miniEditor.getGrammar().scopeName, "text.plain");
