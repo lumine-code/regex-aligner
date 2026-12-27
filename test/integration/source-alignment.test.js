@@ -308,6 +308,32 @@ describe("Source alignment", () => {
     assert.equal(buffer.getTextSnapshot().equals(body), true);
   });
 
+  it("releases the worker URL and alignment subscriptions when worker startup fails", async (t) => {
+    editor.setText("a=b\nlong=c\n");
+    editor.selectAll();
+    const subscriptions = [
+      t.mock.method(editor.getBuffer(), "onDidChange"),
+      t.mock.method(editor, "onDidDestroy"),
+      t.mock.method(editor, "onDidChangeSelectionBufferRange"),
+    ];
+    const revoke = t.mock.method(URL, "revokeObjectURL");
+    const failure = new Error("Worker unavailable");
+    let workerURL;
+    t.mock.method(globalThis, "Worker", function Worker(url) {
+      workerURL = url;
+      throw failure;
+    });
+
+    await assert.rejects(align(editor, /\s*=\s*/g), (error) => error === failure);
+
+    assert.ok(workerURL);
+    assert.equal(revoke.mock.calls.filter(({ arguments: [url] }) => url === workerURL).length, 1);
+    for (const subscribe of subscriptions) {
+      for (const { result } of subscribe.mock.calls) assert.equal(result.disposed, true);
+    }
+    assert.equal(editor.getText(), "a=b\nlong=c\n");
+  });
+
   it("terminates pending native regex work when cancelled", async () => {
     const controller = new AbortController(),
       worker = new RegexWorker(controller.signal);
